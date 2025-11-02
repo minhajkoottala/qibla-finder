@@ -8,11 +8,27 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useLocation } from '@/hooks/useLocation';
 import { useSensors } from '@/hooks/useSensors';
-import { calculateQiblaBearing, calculateQiblaWithDeclination } from '@/lib/qibla-calculator';
+import { calculateQiblaBearing } from '@/lib/qibla-calculator';
 import { getMagneticDeclination, setManualDeclination } from '@/lib/magnetic-declination';
 import { QiblaCompass } from '@/components/QiblaCompass';
 import { CalibrationGuide } from '@/components/CalibrationGuide';
 import { Settings } from '@/components/Settings';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Badge } from '@/components/ui/badge';
+import { useToast } from '@/hooks/use-toast';
+import {
+  Compass,
+  Settings as SettingsIcon,
+  RefreshCw,
+  MapPin,
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  Navigation
+} from 'lucide-react';
 
 export default function Home() {
   // Hooks
@@ -32,6 +48,8 @@ export default function Home() {
     isSupported: sensorSupported,
   } = useSensors({ smoothingFactor: 0.7, jitterThreshold: 2 });
 
+  const { toast } = useToast();
+
   // State
   const [qiblaBearing, setQiblaBearing] = useState<number | null>(null);
   const [magneticDeclination, setMagneticDeclination] = useState<number | null>(null);
@@ -49,8 +67,13 @@ export default function Home() {
       setQiblaBearing(result.bearing);
     } catch (error) {
       console.error('Error calculating Qibla bearing:', error);
+      toast({
+        title: 'Calculation Error',
+        description: 'Failed to calculate Qibla direction',
+        variant: 'destructive',
+      });
     }
-  }, [location]);
+  }, [location, toast]);
 
   // Fetch magnetic declination when location changes
   useEffect(() => {
@@ -66,27 +89,22 @@ export default function Home() {
         setDeclinationData(declinationResult);
       } catch (error) {
         console.error('Error fetching magnetic declination:', error);
+        toast({
+          title: 'Declination Error',
+          description: 'Failed to fetch magnetic declination. Using fallback.',
+          variant: 'destructive',
+        });
       }
     };
 
     fetchDeclination();
-  }, [location, manualDeclination]);
+  }, [location, manualDeclination, toast]);
 
   // Calculate final Qibla bearing with declination
   const finalQiblaBearing = useMemo(() => {
     if (!qiblaBearing || magneticDeclination === null) return null;
-
-    // If using magnetic compass, need to correct
-    if (sensorData?.isMagnetic) {
-      // For magnetic compass: true_bearing = magnetic_bearing + declination
-      // But since we have true Qibla bearing, we subtract declination for display
-      // Actually, if sensor is magnetic, we need to add declination to get true heading
-      // Let's keep it simple: show Qibla as is, sensor heading will be corrected
-      return qiblaBearing;
-    }
-
     return qiblaBearing;
-  }, [qiblaBearing, magneticDeclination, sensorData]);
+  }, [qiblaBearing, magneticDeclination]);
 
   // Calculate accuracy estimate
   const accuracy = useMemo(() => {
@@ -118,6 +136,10 @@ export default function Home() {
 
   const handleCalibrationComplete = () => {
     setShowCalibration(false);
+    toast({
+      title: 'Calibration Complete',
+      description: 'Compass has been calibrated successfully',
+    });
   };
 
   // Handle manual declination
@@ -127,7 +149,28 @@ export default function Home() {
     if (location) {
       setManualDeclination(location.latitude, location.longitude, declination);
     }
-    setShowSettings(false);
+    toast({
+      title: 'Settings Saved',
+      description: 'Magnetic declination has been updated',
+    });
+  };
+
+  // Handle location update
+  const handleLocationUpdate = () => {
+    updateLocation();
+    toast({
+      title: 'Updating Location',
+      description: 'Fetching your current location...',
+    });
+  };
+
+  // Handle manual location
+  const handleLocationChange = (lat: number, lon: number) => {
+    setManualLocation(lat, lon);
+    toast({
+      title: 'Location Updated',
+      description: `Location set to ${lat.toFixed(4)}°, ${lon.toFixed(4)}°`,
+    });
   };
 
   // Get current heading from sensor
@@ -144,48 +187,54 @@ export default function Home() {
   }, [sensorData, magneticDeclination]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800 flex flex-col items-center justify-center p-4">
-      <main className="w-full max-w-2xl flex flex-col items-center gap-6">
+    <div className="min-h-screen bg-gradient-to-br from-background to-muted/20 flex flex-col items-center justify-center p-4">
+      <main className="w-full max-w-4xl flex flex-col items-center gap-6">
         {/* Header */}
-        <div className="text-center mb-4">
-          <h1 className="text-4xl font-bold text-gray-900 dark:text-white mb-2">
+        <div className="text-center space-y-2 mb-4">
+          <h1 className="text-4xl font-bold tracking-tight flex items-center justify-center gap-2">
+            <Navigation className="h-8 w-8" />
             Qibla Direction
           </h1>
-          <p className="text-gray-600 dark:text-gray-300">
-            Accurate direction to the Kaaba
+          <p className="text-muted-foreground">
+            Accurate direction to the Kaaba with professional-grade accuracy
           </p>
         </div>
 
         {/* Error Messages */}
         {locationError && (
-          <div className="w-full bg-red-100 dark:bg-red-900/20 border border-red-400 text-red-700 dark:text-red-400 px-4 py-3 rounded-lg">
-            <p className="font-semibold">Location Error:</p>
-            <p>{locationError}</p>
-            <button
-              onClick={updateLocation}
-              className="mt-2 text-sm underline"
-            >
-              Try Again
-            </button>
-          </div>
+          <Alert variant="destructive" className="w-full max-w-2xl">
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>Location Error</AlertTitle>
+            <AlertDescription className="space-y-2">
+              <p>{locationError}</p>
+              <Button onClick={handleLocationUpdate} variant="outline" size="sm">
+                <RefreshCw className="h-4 w-4 mr-2" />
+                Try Again
+              </Button>
+            </AlertDescription>
+          </Alert>
         )}
 
         {sensorError && !sensorData && (
-          <div className="w-full bg-yellow-100 dark:bg-yellow-900/20 border border-yellow-400 text-yellow-700 dark:text-yellow-400 px-4 py-3 rounded-lg">
-            <p className="font-semibold">Sensor Warning:</p>
-            <p>{sensorError}</p>
-            <p className="text-sm mt-2 text-gray-600 dark:text-gray-400">
-              The app will still work using location-based Qibla direction.
-            </p>
-          </div>
+          <Alert variant="destructive" className="w-full max-w-2xl">
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>Sensor Warning</AlertTitle>
+            <AlertDescription>
+              {sensorError}. The app will still work using location-based Qibla direction.
+            </AlertDescription>
+          </Alert>
         )}
 
         {/* Loading State */}
         {locationLoading && (
-          <div className="text-center text-gray-600 dark:text-gray-400">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-2"></div>
-            <p>Getting location...</p>
-          </div>
+          <Card className="w-full max-w-2xl">
+            <CardContent className="pt-6">
+              <div className="flex items-center justify-center gap-3">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                <span className="text-muted-foreground">Getting location...</span>
+              </div>
+            </CardContent>
+          </Card>
         )}
 
         {/* Main Compass Display */}
@@ -200,109 +249,131 @@ export default function Home() {
           />
         )}
 
+        {/* Empty State - No sensor data */}
+        {!sensorData && !locationLoading && location && (
+          <Card className="w-full max-w-2xl">
+            <CardContent className="pt-6">
+              <div className="text-center space-y-4">
+                <Compass className="h-12 w-12 mx-auto text-muted-foreground" />
+                <div>
+                  <h3 className="text-lg font-semibold">Waiting for Compass</h3>
+                  <p className="text-sm text-muted-foreground">
+                    Please grant permission for device orientation to enable the compass.
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {/* Location and Status Info */}
         {location && (
-          <div className="w-full bg-white dark:bg-gray-800 rounded-lg shadow-lg p-4">
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div>
-                <span className="text-gray-600 dark:text-gray-400">Latitude:</span>
-                <span className="ml-2 font-semibold">{location.latitude.toFixed(4)}°</span>
-              </div>
-              <div>
-                <span className="text-gray-600 dark:text-gray-400">Longitude:</span>
-                <span className="ml-2 font-semibold">{location.longitude.toFixed(4)}°</span>
-              </div>
-              {location.accuracy && (
-                <div>
-                  <span className="text-gray-600 dark:text-gray-400">GPS Accuracy:</span>
-                  <span className="ml-2 font-semibold">±{Math.round(location.accuracy)}m</span>
+          <Card className="w-full max-w-2xl">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <MapPin className="h-5 w-5" />
+                Location Information
+              </CardTitle>
+              <CardDescription>Current position and accuracy data</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                <div className="space-y-1">
+                  <span className="text-muted-foreground">Latitude:</span>
+                  <div className="font-semibold">{location.latitude.toFixed(4)}°</div>
                 </div>
-              )}
-              {magneticDeclination !== null && (
-                <div>
-                  <span className="text-gray-600 dark:text-gray-400">Declination:</span>
-                  <span className="ml-2 font-semibold">
-                    {magneticDeclination > 0 ? '+' : ''}
-                    {magneticDeclination.toFixed(2)}°
-                  </span>
+                <div className="space-y-1">
+                  <span className="text-muted-foreground">Longitude:</span>
+                  <div className="font-semibold">{location.longitude.toFixed(4)}°</div>
                 </div>
-              )}
-            </div>
-          </div>
+                {location.accuracy && (
+                  <div className="space-y-1">
+                    <span className="text-muted-foreground">GPS Accuracy:</span>
+                    <div className="font-semibold">±{Math.round(location.accuracy)}m</div>
+                  </div>
+                )}
+                {magneticDeclination !== null && (
+                  <div className="space-y-1">
+                    <span className="text-muted-foreground">Declination:</span>
+                    <div className="font-semibold">
+                      {magneticDeclination > 0 ? '+' : ''}
+                      {magneticDeclination.toFixed(2)}°
+                    </div>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
         )}
 
         {/* Action Buttons */}
-        <div className="flex gap-4 flex-wrap justify-center">
-          <button
+        <div className="flex gap-3 flex-wrap justify-center">
+          <Button
             onClick={() => setShowCalibration(true)}
-            className="px-6 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 transition-colors"
+            variant="default"
+            size="lg"
           >
+            <Compass className="h-4 w-4 mr-2" />
             Calibrate Compass
-          </button>
-          <button
+          </Button>
+          <Button
             onClick={() => setShowSettings(true)}
-            className="px-6 py-3 bg-gray-600 text-white rounded-lg font-semibold hover:bg-gray-700 transition-colors"
+            variant="outline"
+            size="lg"
           >
+            <SettingsIcon className="h-4 w-4 mr-2" />
             Settings
-          </button>
-          <button
-            onClick={updateLocation}
-            className="px-6 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 transition-colors"
+          </Button>
+          <Button
+            onClick={handleLocationUpdate}
+            variant="secondary"
+            size="lg"
+            disabled={locationLoading}
           >
+            <RefreshCw className={`h-4 w-4 mr-2 ${locationLoading ? 'animate-spin' : ''}`} />
             Refresh Location
-          </button>
+          </Button>
         </div>
 
         {/* Support Messages */}
         {!sensorSupported && (
-          <div className="w-full bg-blue-100 dark:bg-blue-900/20 border border-blue-400 text-blue-700 dark:text-blue-400 px-4 py-3 rounded-lg text-sm">
-            <p>
-              ⚠️ Device orientation sensors not available. Please enable location services
-              and grant permission for device orientation.
-            </p>
-          </div>
+          <Alert className="w-full max-w-2xl">
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>Device Orientation Not Available</AlertTitle>
+            <AlertDescription>
+              Please enable location services and grant permission for device orientation.
+            </AlertDescription>
+          </Alert>
         )}
 
         {!locationSupported && (
-          <div className="w-full bg-blue-100 dark:bg-blue-900/20 border border-blue-400 text-blue-700 dark:text-blue-400 px-4 py-3 rounded-lg text-sm">
-            <p>
-              ⚠️ Geolocation not supported. You can manually enter your location in
-              settings.
-            </p>
-          </div>
+          <Alert className="w-full max-w-2xl">
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>Geolocation Not Supported</AlertTitle>
+            <AlertDescription>
+              Geolocation is not supported by your browser. You can manually enter your location in settings.
+            </AlertDescription>
+          </Alert>
         )}
 
-        {/* Calibration Modal */}
-        {showCalibration && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-md w-full">
-              <CalibrationGuide
-                onCalibrate={handleCalibrate}
-                onComplete={handleCalibrationComplete}
-                calibrationQuality={sensorData?.accuracy ? 100 - sensorData.accuracy * 10 : 50}
-              />
-              <div className="p-4">
-                <button
-                  onClick={() => setShowCalibration(false)}
-                  className="w-full px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition-colors"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {/* Calibration Dialog */}
+        <CalibrationGuide
+          open={showCalibration}
+          onOpenChange={setShowCalibration}
+          onCalibrate={handleCalibrate}
+          onComplete={handleCalibrationComplete}
+          calibrationQuality={sensorData?.accuracy ? 100 - sensorData.accuracy * 10 : 50}
+        />
 
-        {/* Settings Modal */}
-        {showSettings && (
-          <Settings
-            currentLocation={location ? { latitude: location.latitude, longitude: location.longitude } : undefined}
-            currentDeclination={magneticDeclination || undefined}
-            onLocationChange={setManualLocation}
-            onDeclinationChange={handleDeclinationChange}
-            onClose={() => setShowSettings(false)}
-          />
-        )}
+        {/* Settings Dialog */}
+        <Settings
+          open={showSettings}
+          onOpenChange={setShowSettings}
+          currentLocation={location ? { latitude: location.latitude, longitude: location.longitude } : undefined}
+          currentDeclination={magneticDeclination || undefined}
+          onLocationChange={handleLocationChange}
+          onDeclinationChange={handleDeclinationChange}
+        />
       </main>
     </div>
   );

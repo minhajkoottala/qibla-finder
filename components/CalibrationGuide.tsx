@@ -6,21 +6,37 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
+import { Badge } from '@/components/ui/badge';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Compass, AlertCircle, MapPin } from 'lucide-react';
 
 export interface CalibrationGuideProps {
   onCalibrate: () => void;
   onComplete: () => void;
   calibrationQuality?: number; // 0-100, calibration quality score
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
 export function CalibrationGuide({
   onCalibrate,
   onComplete,
   calibrationQuality = 0,
+  open,
+  onOpenChange,
 }: CalibrationGuideProps) {
   const [isCalibrating, setIsCalibrating] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [showInstructions, setShowInstructions] = useState(false);
   const animationRef = useRef<number | null>(null);
   const startTimeRef = useRef<number | null>(null);
 
@@ -70,28 +86,39 @@ export function CalibrationGuide({
   };
 
   // Determine quality color
-  const qualityColor =
+  const qualityVariant =
     calibrationQuality >= MIN_QUALITY
-      ? 'text-green-600'
+      ? 'default'
       : calibrationQuality >= 50
-      ? 'text-yellow-600'
-      : 'text-red-600';
+      ? 'secondary'
+      : 'destructive';
 
   return (
-    <div className="flex flex-col items-center gap-4 p-6 bg-white dark:bg-gray-800 rounded-lg shadow-lg">
-      <h3 className="text-xl font-semibold">Compass Calibration</h3>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Compass className="h-5 w-5" />
+            Compass Calibration
+          </DialogTitle>
+          <DialogDescription>
+            Improve compass accuracy by calibrating your device
+          </DialogDescription>
+        </DialogHeader>
 
-      {/* Instructions */}
-      {!isCalibrating && (
-        <div className="flex flex-col gap-4">
-          <div className="text-center">
-            <p className="text-gray-700 dark:text-gray-300 mb-4">
-              Calibrate your compass to improve accuracy. Move your device in a
-              figure-8 motion.
-            </p>
+        {/* Instructions */}
+        {!isCalibrating && (
+          <div className="space-y-4">
+            <Alert>
+              <AlertCircle className="h-4 w-4" />
+              <AlertDescription>
+                Move your device in a figure-8 motion to calibrate the compass.
+                This helps reduce magnetic interference and improves accuracy.
+              </AlertDescription>
+            </Alert>
 
             {/* Figure-8 Animation */}
-            <div className="relative w-64 h-32 mx-auto mb-4">
+            <div className="relative w-full h-32 mx-auto">
               <svg
                 viewBox="0 0 200 100"
                 className="w-full h-full"
@@ -104,7 +131,7 @@ export function CalibrationGuide({
                   stroke="currentColor"
                   strokeWidth="3"
                   strokeDasharray="0 1000"
-                  className="text-blue-600"
+                  className="text-primary"
                 >
                   <animate
                     attributeName="stroke-dasharray"
@@ -117,77 +144,87 @@ export function CalibrationGuide({
             </div>
 
             {/* Instructions List */}
-            <ul className="text-left text-sm text-gray-600 dark:text-gray-400 space-y-2 mb-4">
-              <li>• Hold your device flat</li>
-              <li>• Move in a smooth figure-8 pattern</li>
-              <li>• Keep device away from metal objects</li>
-              <li>• Do this outdoors if possible</li>
-            </ul>
-          </div>
-
-          {/* Calibration Quality Indicator */}
-          {calibrationQuality > 0 && (
-            <div className="text-center">
-              <div className={`text-sm font-semibold ${qualityColor}`}>
-                Current Quality: {Math.round(calibrationQuality)}%
+            <div className="space-y-2 text-sm text-muted-foreground">
+              <div className="flex items-start gap-2">
+                <span>•</span>
+                <span>Hold your device flat</span>
               </div>
-              {calibrationQuality < MIN_QUALITY && (
-                <div className="text-xs text-red-600 mt-1">
-                  Calibration needed for better accuracy
-                </div>
-              )}
+              <div className="flex items-start gap-2">
+                <span>•</span>
+                <span>Move in a smooth figure-8 pattern</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <span>•</span>
+                <span>Keep device away from metal objects</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <span>•</span>
+                <span>Do this outdoors if possible</span>
+              </div>
             </div>
-          )}
 
-          {/* Start Button */}
-          <button
-            onClick={startCalibration}
-            className="px-6 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 transition-colors"
-          >
-            Start Calibration
-          </button>
-        </div>
-      )}
+            {/* Calibration Quality Indicator */}
+            {calibrationQuality > 0 && (
+              <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/50">
+                <span className="text-sm font-medium">Current Quality:</span>
+                <Badge variant={qualityVariant}>
+                  {Math.round(calibrationQuality)}%
+                </Badge>
+                {calibrationQuality < MIN_QUALITY && (
+                  <span className="text-xs text-destructive ml-2">
+                    Needs calibration
+                  </span>
+                )}
+              </div>
+            )}
 
-      {/* Calibration In Progress */}
-      {isCalibrating && (
-        <div className="flex flex-col items-center gap-4 w-full">
-          <div className="text-lg font-semibold">Calibrating...</div>
-
-          {/* Progress Bar */}
-          <div className="w-full max-w-xs bg-gray-200 dark:bg-gray-700 rounded-full h-3 overflow-hidden">
-            <div
-              className="h-full bg-blue-600 transition-all duration-100 ease-linear"
-              style={{ width: `${progress}%` }}
-            />
+            <Button onClick={startCalibration} className="w-full" size="lg">
+              Start Calibration
+            </Button>
           </div>
+        )}
 
-          <div className="text-sm text-gray-600 dark:text-gray-400">
-            {Math.round(progress)}% - Keep moving your device in a figure-8
+        {/* Calibration In Progress */}
+        {isCalibrating && (
+          <div className="space-y-4">
+            <div className="text-center space-y-2">
+              <h4 className="text-lg font-semibold">Calibrating...</h4>
+              <p className="text-sm text-muted-foreground">
+                Keep moving your device in a figure-8 pattern
+              </p>
+            </div>
+
+            {/* Progress Bar */}
+            <div className="space-y-2">
+              <Progress value={progress} className="h-2" />
+              <div className="flex justify-between text-sm text-muted-foreground">
+                <span>{Math.round(progress)}%</span>
+                <span>Keep moving...</span>
+              </div>
+            </div>
+
+            <Button
+              onClick={cancelCalibration}
+              variant="outline"
+              className="w-full"
+            >
+              Cancel
+            </Button>
           </div>
+        )}
 
-          {/* Cancel Button */}
-          <button
-            onClick={cancelCalibration}
-            className="px-4 py-2 text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
-          >
-            Cancel
-          </button>
-        </div>
-      )}
-
-      {/* Environmental Warnings */}
-      <div className="w-full text-xs text-gray-500 dark:text-gray-400 space-y-1">
-        <div className="flex items-center gap-2">
-          <span>⚠️</span>
-          <span>Avoid metal objects and electronic devices</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <span>📍</span>
-          <span>Move to an open area if possible</span>
-        </div>
-      </div>
-    </div>
+        {/* Environmental Warnings */}
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription className="space-y-1">
+            <p className="text-xs">⚠️ Avoid metal objects and electronic devices</p>
+            <p className="text-xs flex items-center gap-1">
+              <MapPin className="h-3 w-3" />
+              Move to an open area if possible
+            </p>
+          </AlertDescription>
+        </Alert>
+      </DialogContent>
+    </Dialog>
   );
 }
-

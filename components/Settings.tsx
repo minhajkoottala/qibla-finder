@@ -6,13 +6,34 @@
 'use client';
 
 import React, { useState } from 'react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { MapPin } from 'lucide-react';
 
 export interface SettingsProps {
   currentLocation?: { latitude: number; longitude: number };
   currentDeclination?: number;
   onLocationChange?: (lat: number, lon: number) => void;
   onDeclinationChange?: (declination: number) => void;
-  onClose: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
 export function Settings({
@@ -20,7 +41,8 @@ export function Settings({
   currentDeclination,
   onLocationChange,
   onDeclinationChange,
-  onClose,
+  open,
+  onOpenChange,
 }: SettingsProps) {
   const [manualLat, setManualLat] = useState(
     currentLocation?.latitude?.toString() || ''
@@ -39,11 +61,11 @@ export function Settings({
     const latNum = parseFloat(lat);
     const lonNum = parseFloat(lon);
 
-    if (isNaN(latNum) || latNum < -90 || latNum > 90) {
+    if (!lat || isNaN(latNum) || latNum < -90 || latNum > 90) {
       newErrors.latitude = 'Latitude must be between -90 and 90';
     }
 
-    if (isNaN(lonNum) || lonNum < -180 || lonNum > 180) {
+    if (!lon || isNaN(lonNum) || lonNum < -180 || lonNum > 180) {
       newErrors.longitude = 'Longitude must be between -180 and 180';
     }
 
@@ -66,119 +88,137 @@ export function Settings({
   const handleLocationSave = () => {
     if (validateCoordinates(manualLat, manualLon)) {
       onLocationChange?.(parseFloat(manualLat), parseFloat(manualLon));
+      onOpenChange(false);
     }
   };
 
   const handleDeclinationSave = () => {
     if (manualDeclination === '' || validateDeclination(manualDeclination)) {
       onDeclinationChange?.(parseFloat(manualDeclination) || 0);
+      onOpenChange(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
-        <div className="flex justify-between items-center mb-6">
-          <h2 className="text-2xl font-bold">Settings</h2>
-          <button
-            onClick={onClose}
-            className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
-          >
-            ✕
-          </button>
-        </div>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Settings</DialogTitle>
+          <DialogDescription>
+            Manually configure location and magnetic declination if needed
+          </DialogDescription>
+        </DialogHeader>
 
-        {/* Manual Location Entry */}
-        <div className="mb-6">
-          <h3 className="text-lg font-semibold mb-3">Manual Location</h3>
-          <div className="space-y-3">
-            <div>
-              <label className="block text-sm font-medium mb-1">
-                Latitude
-              </label>
-              <input
-                type="number"
-                step="any"
-                value={manualLat}
-                onChange={(e) => setManualLat(e.target.value)}
-                placeholder="e.g., 21.4225"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700"
-              />
-              {errors.latitude && (
-                <p className="text-red-600 text-xs mt-1">{errors.latitude}</p>
-              )}
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">
-                Longitude
-              </label>
-              <input
-                type="number"
-                step="any"
-                value={manualLon}
-                onChange={(e) => setManualLon(e.target.value)}
-                placeholder="e.g., 39.8262"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700"
-              />
-              {errors.longitude && (
-                <p className="text-red-600 text-xs mt-1">{errors.longitude}</p>
-              )}
-            </div>
-            <button
-              onClick={handleLocationSave}
-              className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-            >
-              Save Location
-            </button>
-          </div>
-        </div>
+        <div className="space-y-6">
+          {/* Manual Location Entry */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <MapPin className="h-4 w-4" />
+                Manual Location
+              </CardTitle>
+              <CardDescription>
+                Enter your coordinates manually
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="latitude">Latitude</Label>
+                <Input
+                  id="latitude"
+                  type="number"
+                  step="any"
+                  value={manualLat}
+                  onChange={(e) => setManualLat(e.target.value)}
+                  placeholder="e.g., 21.4225"
+                  className={errors.latitude ? 'border-destructive' : ''}
+                />
+                {errors.latitude && (
+                  <p className="text-sm text-destructive">{errors.latitude}</p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="longitude">Longitude</Label>
+                <Input
+                  id="longitude"
+                  type="number"
+                  step="any"
+                  value={manualLon}
+                  onChange={(e) => setManualLon(e.target.value)}
+                  placeholder="e.g., 39.8262"
+                  className={errors.longitude ? 'border-destructive' : ''}
+                />
+                {errors.longitude && (
+                  <p className="text-sm text-destructive">{errors.longitude}</p>
+                )}
+              </div>
+              <Button onClick={handleLocationSave} className="w-full">
+                Save Location
+              </Button>
+            </CardContent>
+          </Card>
 
-        {/* Manual Declination Entry */}
-        <div className="mb-6">
-          <h3 className="text-lg font-semibold mb-3">Manual Declination</h3>
-          <div className="space-y-3">
-            <div>
-              <label className="block text-sm font-medium mb-1">
-                Declination (degrees)
-              </label>
-              <input
-                type="number"
-                step="any"
-                value={manualDeclination}
-                onChange={(e) => setManualDeclination(e.target.value)}
-                placeholder="e.g., 5.5 (East) or -10.2 (West)"
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700"
-              />
-              {errors.declination && (
-                <p className="text-red-600 text-xs mt-1">
-                  {errors.declination}
+          {/* Manual Declination Entry */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Manual Declination</CardTitle>
+              <CardDescription>
+                Override automatic declination calculation
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="declination">Declination (degrees)</Label>
+                <Input
+                  id="declination"
+                  type="number"
+                  step="any"
+                  value={manualDeclination}
+                  onChange={(e) => setManualDeclination(e.target.value)}
+                  placeholder="e.g., 5.5 (East) or -10.2 (West)"
+                  className={errors.declination ? 'border-destructive' : ''}
+                />
+                {errors.declination && (
+                  <p className="text-sm text-destructive">
+                    {errors.declination}
+                  </p>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  Positive = East, Negative = West. Leave empty for automatic.
                 </p>
-              )}
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                Positive = East, Negative = West. Leave empty for automatic.
-              </p>
-            </div>
-            <button
-              onClick={handleDeclinationSave}
-              className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-            >
-              Save Declination
-            </button>
-          </div>
+              </div>
+              <Button onClick={handleDeclinationSave} className="w-full">
+                Save Declination
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* Current Values Display */}
+          {currentLocation && (
+            <Alert>
+              <AlertDescription className="space-y-1">
+                <p className="text-sm">
+                  <span className="font-semibold">Current Location:</span>{' '}
+                  {currentLocation.latitude.toFixed(4)}°,{' '}
+                  {currentLocation.longitude.toFixed(4)}°
+                </p>
+                {currentDeclination !== undefined && (
+                  <p className="text-sm">
+                    <span className="font-semibold">Current Declination:</span>{' '}
+                    {currentDeclination.toFixed(2)}°
+                  </p>
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
         </div>
 
-        {/* Current Values Display */}
-        {currentLocation && (
-          <div className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-            <p>Current Location: {currentLocation.latitude.toFixed(4)}°,{' '}
-              {currentLocation.longitude.toFixed(4)}°</p>
-            {currentDeclination !== undefined && (
-              <p>Current Declination: {currentDeclination.toFixed(2)}°</p>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
-

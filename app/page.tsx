@@ -170,10 +170,13 @@ export default function Home() {
           </div>
         )}
 
-        {sensorError && (
+        {sensorError && !sensorData && (
           <div className="w-full bg-yellow-100 dark:bg-yellow-900/20 border border-yellow-400 text-yellow-700 dark:text-yellow-400 px-4 py-3 rounded-lg">
             <p className="font-semibold">Sensor Warning:</p>
             <p>{sensorError}</p>
+            <p className="text-sm mt-2 text-gray-600 dark:text-gray-400">
+              The app will still work using location-based Qibla direction.
+            </p>
           </div>
         )}
 

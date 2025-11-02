@@ -3,22 +3,21 @@
  * Detects and prioritizes sensor APIs with fusion and filtering
  */
 
-'use client';
+"use client";
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export interface SensorData {
   heading: number; // Heading in degrees (0-360, 0 = North)
   accuracy: number; // Estimated accuracy in degrees
   isMagnetic: boolean; // True if using magnetic compass (not true heading)
-  sensorType: 'absolute' | 'absolute-event' | 'magnetic' | 'none';
+  sensorType: "absolute" | "absolute-event" | "magnetic" | "none";
   pitch?: number;
   roll?: number;
   hasInterference?: boolean;
 }
 
 export interface SensorOptions {
-  enableFusion?: boolean;
   smoothingFactor?: number; // 0-1, higher = more smoothing
   jitterThreshold?: number; // Degrees, filter changes smaller than this
 }
@@ -35,7 +34,13 @@ export function useSensors(options: SensorOptions = {}): {
 } {
   const [data, setData] = useState<SensorData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isSupported, setIsSupported] = useState(false);
+  const isSupported = useState(() => {
+    if (typeof window === "undefined") return false;
+    return (
+      "AbsoluteOrientationSensor" in window ||
+      "DeviceOrientationEvent" in window
+    );
+  })[0];
 
   const sensorRef = useRef<AbsoluteOrientationSensor | null>(null);
   const smoothingRef = useRef<number | null>(null);
@@ -43,163 +48,11 @@ export function useSensors(options: SensorOptions = {}): {
   const headingHistoryRef = useRef<number[]>([]);
   const varianceRef = useRef<number>(0);
 
-  const {
-    enableFusion = true,
-    smoothingFactor = 0.7,
-    jitterThreshold = 2,
-  } = options;
-
-  // Detect sensor support
-  useEffect(() => {
-    const supported =
-      'AbsoluteOrientationSensor' in window ||
-      'DeviceOrientationEvent' in window;
-    setIsSupported(supported);
-  }, []);
-
-  // Initialize AbsoluteOrientationSensor (best option)
-  useEffect(() => {
-    if (!('AbsoluteOrientationSensor' in window)) {
-      // Try fallback
-      initDeviceOrientation();
-      return;
-    }
-
-    try {
-      // @ts-ignore - AbsoluteOrientationSensor may not be in types
-      const sensor = new AbsoluteOrientationSensor({
-        frequency: 60, // 60 Hz
-      });
-
-      sensor.addEventListener('reading', () => {
-        try {
-          // @ts-ignore
-          const quaternion = sensor.quaternion;
-
-          if (!quaternion || quaternion.length !== 4) {
-            return;
-          }
-
-          // Convert readonly array to mutable array
-          const quatArray = Array.from(quaternion);
-          const heading = quaternionToHeading(quatArray);
-
-          // Apply smoothing and filtering
-          const processedHeading = processHeading(
-            heading,
-            smoothingFactor,
-            jitterThreshold
-          );
-
-          setData({
-            heading: processedHeading,
-            accuracy: 2, // AbsoluteOrientationSensor typically accurate to ~2°
-            isMagnetic: false,
-            sensorType: 'absolute',
-            pitch: quaternionToPitch(quatArray),
-            roll: quaternionToRoll(quatArray),
-            hasInterference: varianceRef.current > 10,
-          });
-        } catch (err) {
-          console.error('Error reading sensor:', err);
-        }
-      });
-
-      sensor.addEventListener('error', (event: any) => {
-        console.error('Sensor error:', event.error);
-        setError('Sensor error: ' + event.error.message);
-        // Try fallback
-        initDeviceOrientation();
-      });
-
-      sensor.start();
-      sensorRef.current = sensor;
-
-      return () => {
-        sensor.stop();
-      };
-    } catch (err: any) {
-      console.warn('AbsoluteOrientationSensor not available:', err);
-      initDeviceOrientation();
-    }
-  }, [smoothingFactor, jitterThreshold]);
-
-  // Fallback: DeviceOrientationEvent
-  const initDeviceOrientation = useCallback(() => {
-    if (!('DeviceOrientationEvent' in window)) {
-      setError('No orientation sensors available');
-      return;
-    }
-
-    const handleOrientation = (event: DeviceOrientationEvent) => {
-      let heading: number | null = null;
-      let isMagnetic = true;
-      let sensorType: 'absolute-event' | 'magnetic' = 'magnetic';
-
-      // Try deviceorientationabsolute first (true heading)
-      if (event.absolute !== undefined && typeof event.alpha === 'number') {
-        // deviceorientationabsolute provides true heading
-        heading = normalizeHeading(event.alpha);
-        isMagnetic = false;
-        sensorType = 'absolute-event';
-      } else if (typeof event.alpha === 'number') {
-        // deviceorientation provides magnetic heading
-        heading = normalizeHeading(event.alpha);
-        isMagnetic = true;
-        sensorType = 'magnetic';
-      }
-
-      if (heading !== null) {
-        const processedHeading = processHeading(
-          heading,
-          smoothingFactor,
-          jitterThreshold
-        );
-
-        setData({
-          heading: processedHeading,
-          accuracy: isMagnetic ? 5 : 3, // Magnetic less accurate
-          isMagnetic,
-          sensorType,
-          hasInterference: varianceRef.current > 10,
-        });
-      }
-    };
-
-    // Request permission for iOS
-    if (
-      typeof DeviceOrientationEvent !== 'undefined' &&
-      // @ts-ignore
-      typeof DeviceOrientationEvent.requestPermission === 'function'
-    ) {
-      // @ts-ignore
-      DeviceOrientationEvent.requestPermission()
-        .then((permission: string) => {
-          if (permission === 'granted') {
-            window.addEventListener('deviceorientation', handleOrientation);
-          } else {
-            setError('Permission denied for device orientation');
-          }
-        })
-        .catch(() => {
-          setError('Failed to request device orientation permission');
-        });
-    } else {
-      window.addEventListener('deviceorientation', handleOrientation);
-    }
-
-    return () => {
-      window.removeEventListener('deviceorientation', handleOrientation);
-    };
-  }, [smoothingFactor, jitterThreshold]);
+  const { smoothingFactor = 0.7, jitterThreshold = 2 } = options;
 
   // Process heading with smoothing and jitter reduction
   const processHeading = useCallback(
-    (
-      heading: number,
-      smoothing: number,
-      threshold: number
-    ): number => {
+    (heading: number, smoothing: number, threshold: number): number => {
       // Apply exponential moving average for smoothing
       if (smoothingRef.current === null) {
         smoothingRef.current = heading;
@@ -245,6 +98,161 @@ export function useSensors(options: SensorOptions = {}): {
     },
     []
   );
+
+  // Fallback: DeviceOrientationEvent
+  const initDeviceOrientation = useCallback(() => {
+    if (!("DeviceOrientationEvent" in window)) {
+      setError("No orientation sensors available");
+      return;
+    }
+
+    const handleOrientation = (event: DeviceOrientationEvent) => {
+      let heading: number | null = null;
+      let isMagnetic = true;
+      let sensorType: "absolute-event" | "magnetic" = "magnetic";
+
+      // Try deviceorientationabsolute first (true heading)
+      if (event.absolute !== undefined && typeof event.alpha === "number") {
+        // deviceorientationabsolute provides true heading
+        heading = normalizeHeading(event.alpha);
+        isMagnetic = false;
+        sensorType = "absolute-event";
+      } else if (typeof event.alpha === "number") {
+        // deviceorientation provides magnetic heading
+        heading = normalizeHeading(event.alpha);
+        isMagnetic = true;
+        sensorType = "magnetic";
+      }
+
+      if (heading !== null) {
+        const processedHeading = processHeading(
+          heading,
+          smoothingFactor,
+          jitterThreshold
+        );
+
+        setData({
+          heading: processedHeading,
+          accuracy: isMagnetic ? 5 : 3, // Magnetic less accurate
+          isMagnetic,
+          sensorType,
+          hasInterference: varianceRef.current > 10,
+        });
+
+        // Clear error when we successfully get data from fallback
+        setError(null);
+      }
+    };
+
+    // Request permission for iOS
+    if (
+      typeof DeviceOrientationEvent !== "undefined" &&
+      // @ts-expect-error - requestPermission may not be in types
+      typeof DeviceOrientationEvent.requestPermission === "function"
+    ) {
+      // @ts-expect-error - requestPermission may not be in types
+      DeviceOrientationEvent.requestPermission()
+        .then((permission: string) => {
+          if (permission === "granted") {
+            window.addEventListener("deviceorientation", handleOrientation);
+            // Clear error when permission is granted
+            setError(null);
+          } else {
+            setError("Permission denied for device orientation");
+          }
+        })
+        .catch(() => {
+          setError("Failed to request device orientation permission");
+        });
+    } else {
+      window.addEventListener("deviceorientation", handleOrientation);
+    }
+
+    return () => {
+      window.removeEventListener("deviceorientation", handleOrientation);
+    };
+  }, [smoothingFactor, jitterThreshold, processHeading]);
+
+  // Initialize AbsoluteOrientationSensor (best option)
+  useEffect(() => {
+    if (!("AbsoluteOrientationSensor" in window)) {
+      // Try fallback
+      // Use setTimeout to avoid synchronous setState warning
+      setTimeout(() => {
+        initDeviceOrientation();
+      }, 0);
+      return;
+    }
+
+    try {
+      // @ts-expect-error - AbsoluteOrientationSensor may not be in types
+      const sensor = new AbsoluteOrientationSensor({
+        frequency: 60, // 60 Hz
+      });
+
+      sensor.addEventListener("reading", () => {
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const quaternion = (sensor as any).quaternion as
+            | readonly number[]
+            | null
+            | undefined;
+
+          if (!quaternion || quaternion.length !== 4) {
+            return;
+          }
+
+          // Convert readonly array to mutable array and ensure it's number[]
+          const quatArray = Array.from(quaternion) as number[];
+          const heading = quaternionToHeading(quatArray);
+
+          // Apply smoothing and filtering
+          const processedHeading = processHeading(
+            heading,
+            smoothingFactor,
+            jitterThreshold
+          );
+
+          setData({
+            heading: processedHeading,
+            accuracy: 2, // AbsoluteOrientationSensor typically accurate to ~2°
+            isMagnetic: false,
+            sensorType: "absolute",
+            pitch: quaternionToPitch(quatArray),
+            roll: quaternionToRoll(quatArray),
+            hasInterference: varianceRef.current > 10,
+          });
+        } catch (err) {
+          console.error("Error reading sensor:", err);
+        }
+      });
+
+      sensor.addEventListener("error", (event: Event) => {
+        const errorEvent = event as ErrorEvent;
+        console.warn(
+          "AbsoluteOrientationSensor error, trying fallback:",
+          errorEvent.error || errorEvent.message
+        );
+        // Don't set error here - let fallback try first
+        sensor.stop();
+        initDeviceOrientation();
+      });
+
+      sensor.start();
+      sensorRef.current = sensor;
+
+      return () => {
+        sensor.stop();
+      };
+    } catch (err) {
+      const error = err as Error;
+      console.warn("AbsoluteOrientationSensor not available:", error);
+      // Use setTimeout to avoid synchronous setState warning
+      setTimeout(() => {
+        initDeviceOrientation();
+      }, 0);
+    }
+  }, [smoothingFactor, jitterThreshold, initDeviceOrientation, processHeading]);
 
   // Calibration function (user-triggered)
   const calibrate = useCallback(() => {
@@ -316,4 +324,3 @@ function normalizeAngle(angle: number): number {
   while (angle < -180) angle += 360;
   return angle;
 }
-
